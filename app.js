@@ -13,6 +13,15 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   window.appSettings = appSettings;
 
+  // Мост для внешнего слоя (редактирование и удаление записей).
+  // Стрелки — чтобы не зависеть от порядка объявления функций ниже.
+  window.__kpOpenTrackerFull = (d) => (typeof openFullTrackerModalWithData === 'function' ? openFullTrackerModalWithData(d) : null);
+  window.__kpOpenThoughtFull = (d) => openFullThoughtModal(d);
+  window.__kpTrackerEntries = () => trackerState.userEntries;
+  window.__kpThoughts = () => thoughtsState.userRecords;
+  window.__kpDeleteTracker = (id) => deleteTrackerEntry(id);
+  window.__kpDeleteThought = (id) => deleteThoughtRecord(id);
+
   const MODULE_VISIBILITY_KEY = 'kp_disabled_modules_v1';
   const DEFAULT_MODULE_KEY = 'kp_default_module_v1';
   try {
@@ -732,8 +741,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function showScreen(screen) {
-    [screenHub, screenWelcome, screenTest, screenResults, screenHistory, screenBreathing, screenGrounding, screenCoping, screenThoughts, screenTracker, screenDiary, screenWhitenoise, screenUpcoming, screenAuthor].forEach(s => {
-      if (s) s.classList.remove('active');
+    const allScreens = [screenHub, screenWelcome, screenTest, screenResults, screenHistory, screenBreathing, screenGrounding, screenCoping, screenThoughts, screenTracker, screenDiary, screenWhitenoise, screenUpcoming, screenAuthor];
+    allScreens.forEach(s => {
+      if (!s) return;
+      s.classList.remove('active');
     });
     if (screen) screen.classList.add('active');
     try { window.scrollTo(0, 0); } catch (e) {}
@@ -4029,6 +4040,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (breathingState.elapsedPhaseSeconds >= breathingState.phaseDuration) {
         breathingState.animId = null;
         advanceBreathingPhase();
+      } else if (breathingState.totalElapsedSeconds >= 180) {
+        // Жёсткий лимит длительности практики — 3 минуты
+        breathingState.animId = null;
+        finishBreathingSession();
       } else {
         breathingState.animId = requestAnimationFrame(step);
       }
@@ -4040,6 +4055,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function advanceBreathingPhase() {
     const tech = getCurrentBreathingTechnique();
     if (!tech) return;
+
+    // Сессия не может длиться дольше 3 минут
+    if (breathingState.totalElapsedSeconds >= 180) {
+      finishBreathingSession();
+      return;
+    }
 
     breathingState.phaseIndex++;
     if (breathingState.phaseIndex >= tech.pattern.length) {
@@ -6276,7 +6297,17 @@ document.addEventListener('DOMContentLoaded', () => {
           isSample: false
         };
 
-        thoughtsState.userRecords.unshift(newRec);
+        const __editId = window.__kpEdit && window.__kpEdit.thoughtId;
+        if (__editId) {
+          const __idx = thoughtsState.userRecords.findIndex(r => r.id === __editId);
+          if (__idx >= 0) {
+            const __prev = thoughtsState.userRecords[__idx];
+            thoughtsState.userRecords[__idx] = Object.assign({}, __prev, newRec, { id: __prev.id, date: __prev.date });
+          }
+          window.__kpEdit.thoughtId = null;
+        } else {
+          thoughtsState.userRecords.unshift(newRec);
+        }
         saveThoughtsRecords();
 
         closeFullscreenModal(modalThoughtSimple);
@@ -6345,7 +6376,17 @@ document.addEventListener('DOMContentLoaded', () => {
           isSample: false
         };
 
-        thoughtsState.userRecords.unshift(newRec);
+        const __editId = window.__kpEdit && window.__kpEdit.thoughtId;
+        if (__editId) {
+          const __idx = thoughtsState.userRecords.findIndex(r => r.id === __editId);
+          if (__idx >= 0) {
+            const __prev = thoughtsState.userRecords[__idx];
+            thoughtsState.userRecords[__idx] = Object.assign({}, __prev, newRec, { id: __prev.id, date: __prev.date });
+          }
+          window.__kpEdit.thoughtId = null;
+        } else {
+          thoughtsState.userRecords.unshift(newRec);
+        }
         saveThoughtsRecords();
 
         closeFullscreenModal(modalThoughtEditor);
@@ -6603,6 +6644,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ? THOUGHT_DISTORTIONS.find(d => d.id === rec.distortion) || { name: 'Искажение', desc: '' }
         : { name: 'Искажение', desc: '' };
 
+      const editBtnHtml = !rec.isSample
+        ? `<button type="button" class="btn-thought-delete btn-thought-edit" title="Редактировать запись" data-rec-id="${rec.id}">✏️</button>`
+        : ``;
       const deleteBtnHtml = (!rec.isSample && thoughtsState.isEditMode)
         ? `<button type="button" class="btn-thought-delete" title="Удалить запись" data-rec-id="${rec.id}">🗑️</button>`
         : ``;
@@ -6611,10 +6655,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Minimalist display for simple thoughts: ONLY thought text + reveal emotion button + delete
         const card = document.createElement('div');
         card.className = 'thought-card thought-card-simple-minimal';
+        card.dataset.recId = rec.id;
         card.innerHTML = `
           <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
             <div class="thought-simple-main-text">«${escapeHtml(rec.automaticThought)}»</div>
-            ${deleteBtnHtml}
+            ${editBtnHtml}${deleteBtnHtml}
           </div>
           <div style="margin-top: 10px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <button type="button" class="btn-toggle-thought-emotion" data-rec-id="${rec.id}">
@@ -6659,6 +6704,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const diff = (rec.emotionIntensityBefore || 0) - (rec.emotionIntensityAfter || 0);
         const card = document.createElement('div');
         card.className = 'thought-card';
+        card.dataset.recId = rec.id;
         card.innerHTML = `
           <div class="thought-card-top">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -6667,7 +6713,7 @@ document.addEventListener('DOMContentLoaded', () => {
               </span>
               <span class="thought-date">${formatThoughtDate(rec.date)}</span>
             </div>
-            ${deleteBtnHtml}
+            ${editBtnHtml}${deleteBtnHtml}
           </div>
 
           <div style="margin-bottom: 8px;">
@@ -6678,7 +6724,6 @@ document.addEventListener('DOMContentLoaded', () => {
           <div style="margin-bottom: 10px; background: rgba(37, 53, 44, 0.03); padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid rgba(37, 53, 44, 0.06);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #A87E75; font-weight: 700;">Автоматическая мысль:</span>
-              <span style="font-size: 11.5px; font-weight: 700; color: #A87E75;">Вера: ${rec.beliefBefore || 80}%</span>
             </div>
             <p style="font-size: 13px; color: #25352C; font-style: italic; margin: 0;">«${escapeHtml(rec.automaticThought)}»</p>
           </div>
@@ -6746,15 +6791,34 @@ document.addEventListener('DOMContentLoaded', () => {
         : null)
       : null;
 
-    const rows = [
-      ['Дата и время', formatExportDateTime(rec.date)],
-      ['Мысль', `«${rec.automaticThought || ''}»`],
-      ['Ситуация', rec.situation && rec.situation.trim() ? rec.situation.trim() : 'Не указана'],
-      ['Эмоция', rec.emotion ? (emotionObj ? `${emotionObj.icon} ${emotionObj.name}` : rec.emotion) : 'Не указана'],
-      ['Интенсивность', (rec.emotionIntensityBefore !== null && rec.emotionIntensityBefore !== undefined)
-        ? `${rec.emotionIntensityBefore}%`
-        : 'Не указана']
-    ];
+    const rows = [];
+    if (rec.situation && rec.situation.trim()) rows.push(['Ситуация', rec.situation.trim()]);
+    rows.push(['Автоматическая мысль', `«${rec.automaticThought || ''}»`]);
+
+    if (!rec.isSimple) {
+      if (rec.beliefBefore !== null && rec.beliefBefore !== undefined) {
+        rows.push(['Вера в мысль', `${rec.beliefBefore}%`]);
+      }
+      rows.push(['Эмоция', rec.emotion ? (emotionObj ? `${emotionObj.icon} ${emotionObj.name}` : rec.emotion) : 'Не указана']);
+      if (rec.emotionIntensityBefore !== null && rec.emotionIntensityBefore !== undefined) {
+        rows.push(['Интенсивность эмоции сейчас', `${rec.emotionIntensityBefore}%`]);
+      }
+      if (rec.distortion) {
+        const dist = (typeof THOUGHT_DISTORTIONS !== 'undefined')
+          ? THOUGHT_DISTORTIONS.find(d => d.id === rec.distortion)
+          : null;
+        rows.push(['Когнитивная ловушка', dist ? dist.name : rec.distortion]);
+      }
+      if (rec.rationalResponse && rec.rationalResponse.trim()) {
+        rows.push(['Рациональный ответ', rec.rationalResponse.trim()]);
+      }
+      if (rec.emotionIntensityAfter !== null && rec.emotionIntensityAfter !== undefined) {
+        rows.push(['Интенсивность после разбора', `${rec.emotionIntensityAfter}%`]);
+      }
+    } else {
+      rows.push(['Эмоция', rec.emotion ? (emotionObj ? `${emotionObj.icon} ${emotionObj.name}` : rec.emotion) : 'Не указана']);
+    }
+    rows.push(['Дата и время', formatExportDateTime(rec.date)]);
 
     thoughtDetailsContent.innerHTML = rows.map(([label, value]) => `
       <div style="padding: 9px 11px; margin-bottom: 8px; background: rgba(37, 53, 44, 0.03); border: 1px solid rgba(37, 53, 44, 0.08); border-radius: var(--radius-sm);">
@@ -6798,7 +6862,6 @@ document.addEventListener('DOMContentLoaded', () => {
         <tr>
           <th style="width: 44px; text-align: center;">№</th>
           <th style="text-align: left;">Мысль</th>
-          <th style="width: 42px; text-align: center;">Детали</th>
           ${isEdit ? '<th style="width: 50px; text-align: center;">Удалить</th>' : ''}
         </tr>
       </thead>
@@ -6808,12 +6871,10 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `<button type="button" class="thoughts-table-del-btn" data-rec-id="${rec.id}" title="Удалить">🗑️</button>`
             : '';
           return `
-            <tr>
+            <tr data-rec-id="${rec.id}">
               <td style="text-align: center; color: var(--text-faint); font-weight: 700;">${idx + 1}</td>
               <td style="font-weight: 500; font-size: 13.5px; color: #25352C; line-height: 1.45; text-align: left;">«${escapeHtml(rec.automaticThought || '')}»</td>
-              <td style="text-align: center;">
-                <button type="button" class="thoughts-table-details-btn" data-rec-id="${rec.id}" title="Показать подробности мысли" aria-label="Подробности мысли" style="width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid rgba(47, 74, 59, 0.35); background: rgba(47, 74, 59, 0.12); color: #2F4A3B; cursor: pointer; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;">👁️</button>
-              </td>
+              <td style="display: none;"><button type="button" class="thoughts-table-details-btn" data-rec-id="${rec.id}"></button></td>
               ${isEdit ? `<td style="text-align: center;">${delBtn}</td>` : ''}
             </tr>
           `;
@@ -6879,7 +6940,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const card = document.createElement('div');
       card.className = 'thought-card';
+      card.dataset.recId = rec.id;
       card.innerHTML = `
+        <button type="button" class="thoughts-table-details-btn" data-rec-id="${rec.id}" style="display:none;"></button>
         <div class="thought-card-top">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span class="thought-emotion-pill" style="background: rgba(168, 126, 117, 0.14); color: #A87E75; border: 1px solid rgba(168, 126, 117, 0.32);">
@@ -6889,7 +6952,9 @@ document.addEventListener('DOMContentLoaded', () => {
               ${emotionObj.icon} ${emotionObj.name}${rec.emotionIntensityBefore !== null && rec.emotionIntensityBefore !== undefined ? ` • ${rec.emotionIntensityBefore}%` : ''}
             </span>` : ''}
           </div>
-          ${thoughtsState.isEditMode ? `<button type="button" class="btn-thought-delete" data-rec-id="${rec.id}" title="Удалить запись">🗑️</button>` : ''}
+          <div style="display: flex; align-items: center; gap: 6px;">
+            ${thoughtsState.isEditMode ? `<button type="button" class="btn-thought-delete" data-rec-id="${rec.id}" title="Удалить запись">🗑️</button>` : ''}
+          </div>
         </div>
 
         ${rec.situation ? `<div style="margin-bottom: 8px;">
@@ -6900,7 +6965,6 @@ document.addEventListener('DOMContentLoaded', () => {
         <div style="margin-bottom: 10px; background: rgba(37, 53, 44, 0.03); padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid rgba(37, 53, 44, 0.06);">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
             <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #A87E75; font-weight: 700;">Автоматическая мысль:</span>
-            ${rec.beliefBefore !== null && rec.beliefBefore !== undefined ? `<span style="font-size: 11.5px; font-weight: 700; color: #A87E75;">Вера: ${rec.beliefBefore}%</span>` : ''}
           </div>
           <p style="font-size: 13px; color: #25352C; font-style: italic; margin: 0;">«${escapeHtml(rec.automaticThought)}»</p>
         </div>
@@ -6931,6 +6995,14 @@ document.addEventListener('DOMContentLoaded', () => {
               showTrackerToast('Разбор мысли удалён');
             }
           });
+        });
+      }
+
+      const btnDetailsCard = card.querySelector('.thoughts-table-details-btn');
+      if (btnDetailsCard) {
+        btnDetailsCard.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openThoughtDetailsModal(rec.id);
         });
       }
 
@@ -7764,6 +7836,7 @@ document.addEventListener('DOMContentLoaded', () => {
       modalAddTrackerEntry.classList.add('active');
       modalAddTrackerEntry.setAttribute('aria-hidden', 'false');
     };
+    window.__kpThoughts = () => thoughtsState.userRecords;
 
     // Mode Switcher for Simple Tracker Modal
     function setTrackerSimpleMode(mode) {
@@ -7916,6 +7989,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
+    // доступ для внешнего слоя редактирования
+    window.__kpOpenTrackerSimple = function (mode) { return openTrackerSimpleModalAction(mode); };
+
     if (btnTrackerSimple) {
       btnTrackerSimple.addEventListener('click', () => openTrackerSimpleModalAction('better'));
     }
@@ -8018,7 +8094,17 @@ document.addEventListener('DOMContentLoaded', () => {
           isSample: false
         };
 
-        trackerState.userEntries.unshift(newEntry);
+        const __editId = window.__kpEdit && window.__kpEdit.trackerId;
+        if (__editId) {
+          const __idx = trackerState.userEntries.findIndex(e => e.id === __editId);
+          if (__idx >= 0) {
+            const __prev = trackerState.userEntries[__idx];
+            trackerState.userEntries[__idx] = Object.assign({}, __prev, newEntry, { id: __prev.id, date: __prev.date });
+          }
+          window.__kpEdit.trackerId = null;
+        } else {
+          trackerState.userEntries.unshift(newEntry);
+        }
         saveTrackerData();
 
         // Close the underlying history picker BEFORE revealing the tracker screen.
@@ -8102,7 +8188,17 @@ document.addEventListener('DOMContentLoaded', () => {
           isSample: false
         };
 
-        trackerState.userEntries.unshift(newEntry);
+        const __editId = window.__kpEdit && window.__kpEdit.trackerId;
+        if (__editId) {
+          const __idx = trackerState.userEntries.findIndex(e => e.id === __editId);
+          if (__idx >= 0) {
+            const __prev = trackerState.userEntries[__idx];
+            trackerState.userEntries[__idx] = Object.assign({}, __prev, newEntry, { id: __prev.id, date: __prev.date });
+          }
+          window.__kpEdit.trackerId = null;
+        } else {
+          trackerState.userEntries.unshift(newEntry);
+        }
         saveTrackerData();
 
         // Close the underlying history picker BEFORE revealing the tracker screen.
@@ -8395,7 +8491,7 @@ document.addEventListener('DOMContentLoaded', () => {
           : '';
 
         if (!isDetailed) {
-          return `<tr>
+          return `<tr data-entry-id="${entry.id}">
             <td>${escapeHtml(date)}</td>
             <td><strong>${escapeHtml(String(score))} / 10</strong></td>
             <td>${escapeHtml(notesText)}</td>
@@ -8421,7 +8517,7 @@ document.addEventListener('DOMContentLoaded', () => {
           .filter(Boolean);
         const moodsAndFactors = [...moods, ...factors].join(', ');
 
-        return `<tr>
+        return `<tr data-entry-id="${entry.id}">
           <td>${escapeHtml(date)}</td>
           <td><strong>${escapeHtml(String(score))} / 10</strong></td>
           <td>${escapeHtml(moodsAndFactors || '—')}</td>
@@ -8586,6 +8682,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const card = document.createElement('div');
       card.className = `tracker-entry-card ${isBetter ? 'entry-better' : 'entry-worse'}`;
+      card.dataset.entryId = entry.id;
 
       const factorTagsHtml = (entry.factors || []).map(fid => {
         const factorObj = (typeof TRACKER_FACTORS !== 'undefined')
@@ -8600,6 +8697,9 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
       }).join('');
 
+      const editBtnHtml = entry.isSample ? '' : `
+        <button type="button" class="tracker-delete-btn tracker-edit-btn" title="Редактировать отметку" data-entry-id="${entry.id}">✏️</button>
+      `;
       const deleteBtnHtml = trackerState.isEditMode ? `
         <button type="button" class="tracker-delete-btn" title="Удалить отметку" data-entry-id="${entry.id}">🗑️</button>
       ` : '';
@@ -8624,7 +8724,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="tracker-entry-date">${formatDateTime(entry.date)}</span>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
-            ${deleteBtnHtml}
+            ${editBtnHtml}${deleteBtnHtml}
           </div>
         </div>
 
@@ -9274,7 +9374,8 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         console.error('Breathing module init error:', err);
       }
-      maybeShowPracticeSafetyWarning();
+      // Старое предупреждение перед практиками убрано: согласие теперь
+      // запрашивается в меню «Помощь» при первом входе.
       showScreen(screenBreathing);
       return;
     }
@@ -9351,7 +9452,8 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         console.error('White noise module init error:', err);
       }
-      maybeShowPracticeSafetyWarning();
+      // Старое предупреждение перед практиками убрано: согласие теперь
+      // запрашивается в меню «Помощь» при первом входе.
       showScreen(screenWhitenoise);
       return;
     }
@@ -10578,7 +10680,7 @@ ${diaryTableXml}
 
     function renderModuleSettings() {
       if (!modulesList || typeof APP_MODULES === 'undefined') return;
-      modulesList.innerHTML = APP_MODULES.map(mod => `
+      const moduleRow = (mod) => `
         <label class="settings-module-row">
           <span class="settings-module-main">
             <span class="settings-module-icon">${(typeof uiIcon === 'function' && uiIcon(mod.id, 18)) || mod.icon}</span>
@@ -10589,7 +10691,14 @@ ${diaryTableXml}
             <span class="app-switch-slider"></span>
           </span>
         </label>
-      `).join('');
+      `;
+      const sortByNumber = (a, b) => (a.number || 0) - (b.number || 0);
+      const mainModules = APP_MODULES.filter(m => m.id !== 'diary').slice().sort(sortByNumber);
+      const otherModules = APP_MODULES.filter(m => m.id === 'diary').slice().sort(sortByNumber);
+      modulesList.innerHTML = mainModules.map(moduleRow).join('') +
+        (otherModules.length
+          ? '<div class="settings-modules-group">Прочие модули</div>' + otherModules.map(moduleRow).join('')
+          : '');
       modulesList.querySelectorAll('[data-module-toggle]').forEach(cb => {
         cb.addEventListener('change', () => {
           const id = cb.getAttribute('data-module-toggle');
@@ -11047,3 +11156,682 @@ ${diaryTableXml}
     window.__err = err.stack || err.message;
   }
 });
+
+/* =====================================================================
+   Дополнительный слой: подтверждение 18+, PIN-код, согласие на практики
+   самопомощи и включение модулей после ознакомления с документами.
+   ===================================================================== */
+(function () {
+  'use strict';
+
+  var KEY_AGE = 'kp_age_confirmed_v1';
+  var KEY_PIN = 'kp_app_pin_v1';
+  var KEY_CONSENT = 'kp_sos_consent_v1';
+  var KEY_LEGAL = 'kp_legal_seen_v1';
+  var KEY_GATE = 'kp_legal_gate_applied_v1';
+  var KEY_MODULES = 'kp_disabled_modules_v1';
+  var SELF_HELP = ['breathing', 'grounding', 'whitenoise'];
+
+  function readDisabled() {
+    try { return JSON.parse(localStorage.getItem(KEY_MODULES) || '[]'); } catch (e) { return []; }
+  }
+
+  function writeDisabled(list) {
+    try { localStorage.setItem(KEY_MODULES, JSON.stringify(list)); } catch (e) {}
+  }
+
+  // 1. Практики самопомощи выключены, пока не открыты политика или условия
+  if (!localStorage.getItem(KEY_LEGAL) && !localStorage.getItem(KEY_GATE)) {
+    try { localStorage.setItem(KEY_GATE, '1'); } catch (e) {}
+    var list = readDisabled();
+    var changed = false;
+    SELF_HELP.forEach(function (id) {
+      if (list.indexOf(id) === -1) { list.push(id); changed = true; }
+    });
+    if (changed) { writeDisabled(list); location.reload(); return; }
+  }
+
+  // 2. Подтверждение 18+ при первом запуске
+  var ageModal = document.getElementById('modal-age-gate');
+  if (ageModal && !localStorage.getItem(KEY_AGE)) {
+    ageModal.classList.add('active');
+    ageModal.setAttribute('aria-hidden', 'false');
+    var ageBtn = document.getElementById('btn-age-confirm');
+    if (ageBtn) {
+      ageBtn.addEventListener('click', function () {
+        try { localStorage.setItem(KEY_AGE, '1'); } catch (e) {}
+        ageModal.classList.remove('active');
+        ageModal.setAttribute('aria-hidden', 'true');
+      });
+    }
+  }
+
+  // 3. Согласие с противопоказаниями в меню «Помощь»
+  var sosCheckbox = document.getElementById('sos-consent-checkbox');
+  var sosOpenBtn = document.getElementById('sos-open-techniques');
+  var sosList = document.getElementById('sos-options-list');
+  var sosConsentBlock = document.getElementById('sos-consent-block');
+  var sosConsentActions = document.getElementById('sos-consent-actions');
+
+  function refreshSos() {
+    var consented = localStorage.getItem(KEY_CONSENT) === '1';
+    if (sosList) sosList.style.display = consented ? '' : 'none';
+    if (sosConsentBlock) sosConsentBlock.style.display = consented ? 'none' : 'flex';
+    if (sosConsentActions) sosConsentActions.style.display = consented ? 'none' : '';
+    if (sosCheckbox && sosOpenBtn) sosOpenBtn.disabled = !sosCheckbox.checked;
+  }
+
+  if (sosCheckbox && sosOpenBtn) {
+    sosCheckbox.addEventListener('change', function () {
+      sosOpenBtn.disabled = !sosCheckbox.checked;
+    });
+    sosOpenBtn.addEventListener('click', function () {
+      if (!sosCheckbox.checked) return;
+      try { localStorage.setItem(KEY_CONSENT, '1'); } catch (e) {}
+      refreshSos();
+    });
+    refreshSos();
+  }
+
+  // Блокируем выбор техник, пока согласие не дано
+  if (sosList) {
+    sosList.addEventListener('click', function (e) {
+      if (localStorage.getItem(KEY_CONSENT) !== '1') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (sosCheckbox) sosCheckbox.focus();
+      }
+    }, true);
+  }
+
+  // 4. Открытие политики или условий снимает блокировку практик
+  function unlockSelfHelp() {
+    var before = readDisabled();
+    var after = before.filter(function (id) { return SELF_HELP.indexOf(id) === -1; });
+    try { localStorage.setItem(KEY_LEGAL, '1'); } catch (e) {}
+    if (after.length === before.length) return;   // уже разблокировано — ничего не делаем
+    writeDisabled(after);
+    // Без перезагрузки и без принудительной перерисовки: они мешали открытому окну.
+  }
+  ['btn-open-privacy-policy', 'btn-open-terms-of-use'].forEach(function (id) {
+    var btn = document.getElementById(id);
+    if (btn) btn.addEventListener('click', unlockSelfHelp);
+  });
+
+  // 5. PIN-код
+  var pinModal = document.getElementById('modal-pin-lock');
+  var pinInput = document.getElementById('pin-lock-input');
+  var pinError = document.getElementById('pin-lock-error');
+  var pinToggle = document.getElementById('btn-pin-toggle');
+  var pinRow = document.getElementById('pin-setup-row');
+  var pinSave = document.getElementById('btn-pin-save');
+  var pinStatus = document.getElementById('pin-status');
+
+  function hashPin(value) {
+    var h = 0;
+    var str = 'kp:' + value;
+    for (var i = 0; i < str.length; i++) {
+      h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    }
+    return 'h' + Math.abs(h).toString(36) + ':' + value.length;
+  }
+
+  function updatePinUi() {
+    var hasPin = Boolean(localStorage.getItem(KEY_PIN));
+    if (pinToggle) pinToggle.textContent = hasPin ? 'Включён' : 'Выключен';
+    if (pinStatus) pinStatus.textContent = hasPin
+      ? 'Код запрашивается при каждом запуске приложения. Чтобы отключить, нажмите «Включён».'
+      : 'Задайте 4 цифры — приложение будет спрашивать их при запуске.';
+  }
+
+  if (pinToggle) {
+    pinToggle.addEventListener('click', function () {
+      var hasPin = Boolean(localStorage.getItem(KEY_PIN));
+      if (hasPin) {
+        try { localStorage.removeItem(KEY_PIN); } catch (e) {}
+        if (pinRow) pinRow.style.display = 'none';
+        updatePinUi();
+        return;
+      }
+      if (pinRow) pinRow.style.display = pinRow.style.display === 'none' ? 'flex' : 'none';
+    });
+  }
+
+  if (pinSave) {
+    pinSave.addEventListener('click', function () {
+      var value = (pinInput && pinInput.value || '').replace(/\D/g, '');
+      if (value.length !== 4) {
+        if (pinStatus) pinStatus.textContent = 'Нужно ровно 4 цифры.';
+        return;
+      }
+      try { localStorage.setItem(KEY_PIN, hashPin(value)); } catch (e) {}
+      if (pinInput) pinInput.value = '';
+      if (pinRow) pinRow.style.display = 'none';
+      updatePinUi();
+    });
+  }
+
+  function lockApp() {
+    if (!localStorage.getItem(KEY_PIN) || !pinModal) return;
+    pinModal.classList.add('active');
+    pinModal.setAttribute('aria-hidden', 'false');
+    setTimeout(function () { if (pinInput) pinInput.focus(); }, 50);
+  }
+
+  var unlockBtn = document.getElementById('btn-pin-unlock');
+  if (unlockBtn) {
+    unlockBtn.addEventListener('click', function () {
+      var stored = localStorage.getItem(KEY_PIN);
+      var value = (pinInput && pinInput.value || '').replace(/\D/g, '');
+      if (stored && hashPin(value) === stored) {
+        pinModal.classList.remove('active');
+        pinModal.setAttribute('aria-hidden', 'true');
+        if (pinInput) pinInput.value = '';
+        if (pinError) pinError.textContent = '';
+      } else if (pinError) {
+        pinError.textContent = 'Неверный код. Попробуйте ещё раз.';
+      }
+    });
+  }
+  if (pinInput) {
+    pinInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && unlockBtn) unlockBtn.click();
+    });
+  }
+
+  updatePinUi();
+
+  // 6. Старое предупреждение перед практиками больше не показываем
+  try { localStorage.setItem('kp_practice_safety_notice_v1', '1'); } catch (e) {}
+})();
+
+
+/* Доработки PIN и подписи безопасности в меню «Помощь» */
+(function () {
+  'use strict';
+  var KEY_PIN = 'kp_app_pin_v1';
+  var KEY_CONSENT = 'kp_sos_consent_v1';
+
+  var link = document.getElementById('sos-safety-link');
+  var safetyModal = document.getElementById('modal-sos-safety');
+  var safetyClose = document.getElementById('btn-sos-safety-close');
+
+  function syncSafetyLink() {
+    var consented = localStorage.getItem(KEY_CONSENT) === '1';
+    if (link) link.style.display = consented ? 'block' : 'none';
+    var warn = document.getElementById('sos-warning-block');
+    if (warn) warn.style.display = consented ? 'none' : '';
+    var consent = document.getElementById('sos-consent-block');
+    if (consent) consent.style.display = consented ? 'none' : 'flex';
+    var actions = document.getElementById('sos-consent-actions');
+    if (actions) actions.style.display = consented ? 'none' : '';
+    var list = document.getElementById('sos-options-list');
+    if (list) list.style.display = consented ? '' : 'none';
+  }
+  if (link && safetyModal) {
+    link.addEventListener('click', function () {
+      safetyModal.classList.add('active');
+      safetyModal.setAttribute('aria-hidden', 'false');
+    });
+    if (safetyClose) {
+      safetyClose.addEventListener('click', function () {
+        safetyModal.classList.remove('active');
+        safetyModal.setAttribute('aria-hidden', 'true');
+      });
+    }
+  }
+  document.addEventListener('click', function () { setTimeout(syncSafetyLink, 60); }, true);
+  var openBtn = document.getElementById('sos-open-techniques');
+  if (openBtn) openBtn.addEventListener('click', function () { setTimeout(syncSafetyLink, 50); });
+  syncSafetyLink();
+
+  var pinModal = document.getElementById('modal-pin-lock');
+  var pinToggle = document.getElementById('btn-pin-toggle');
+  function refreshPinLabel() {
+    if (pinToggle) pinToggle.textContent = localStorage.getItem(KEY_PIN) ? 'Включён' : 'Выключен';
+  }
+  if (pinToggle) pinToggle.addEventListener('click', function () { setTimeout(refreshPinLabel, 0); });
+  var saveBtn = document.getElementById('btn-pin-save');
+  if (saveBtn) saveBtn.addEventListener('click', function () { setTimeout(refreshPinLabel, 0); });
+  var hubSettings = document.getElementById('btn-hub-open-settings');
+  if (hubSettings) hubSettings.addEventListener('click', function () { setTimeout(refreshPinLabel, 50); });
+  refreshPinLabel();
+
+  // Блокировка показывается поверх всего, даже если приложение закрывает модалки
+  var unlock = document.getElementById('btn-pin-unlock');
+  if (unlock) unlock.addEventListener('click', function () {
+    setTimeout(function () {
+      if (!pinModal.classList.contains('active')) pinModal.style.display = 'none';
+    }, 100);
+  });
+})();
+
+
+/* Надёжный экран блокировки PIN: собственный слой поверх всего интерфейса */
+(function () {
+  'use strict';
+  var KEY = 'kp_app_pin_v1';
+  var overlay = null;
+
+  function hashPin(v) {
+    var h = 0, s = 'kp:' + v;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return 'h' + Math.abs(h).toString(36) + ':' + v.length;
+  }
+
+  function build() {
+    if (overlay) return overlay;
+    overlay = document.createElement('div');
+    overlay.id = 'kpPinOverlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;'
+      + 'background:#121713;padding:24px;font-family:inherit;';
+    overlay.innerHTML =
+      '<div style="width:100%;max-width:340px;background:rgba(241,237,227,0.06);border:1px solid rgba(241,237,227,0.18);'
+      + 'border-radius:18px;padding:22px;text-align:center;color:#F1EDE3;">'
+      + '<div style="font-size:15px;font-weight:800;margin-bottom:6px;">Введите PIN-код</div>'
+      + '<div style="font-size:12px;opacity:0.7;margin-bottom:14px;">Приложение защищено</div>'
+      + '<input id="kpPinInput" type="password" inputmode="numeric" maxlength="4" autocomplete="off" '
+      + 'style="width:100%;padding:12px;font-size:22px;letter-spacing:10px;text-align:center;border-radius:12px;'
+      + 'border:1px solid rgba(241,237,227,0.3);background:rgba(0,0,0,0.35);color:#F1EDE3;outline:none;">'
+      + '<div id="kpPinErr" style="min-height:16px;font-size:12px;color:#E08A7B;margin-top:8px;"></div>'
+      + '<button id="kpPinOk" type="button" style="width:100%;margin-top:6px;padding:12px;border-radius:12px;border:0;'
+      + 'font-size:14px;font-weight:800;background:#5E7F6A;color:#fff;cursor:pointer;">Войти</button>'
+      + '</div>';
+    document.body.appendChild(overlay);
+    overlay.querySelector('#kpPinOk').addEventListener('click', check);
+    overlay.querySelector('#kpPinInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') check();
+    });
+    return overlay;
+  }
+
+  function check() {
+    var stored = localStorage.getItem(KEY);
+    var input = document.getElementById('kpPinInput');
+    var err = document.getElementById('kpPinErr');
+    if (!stored) { hide(); return; }
+    if (hashPin((input.value || '').replace(/\D/g, '')) === stored) {
+      hide();
+    } else if (err) {
+      err.textContent = 'Неверный код';
+      input.value = '';
+      input.focus();
+    }
+  }
+
+  function show() {
+    if (!localStorage.getItem(KEY)) { hide(); return; }
+    build();
+    overlay.style.display = 'flex';
+    var i = document.getElementById('kpPinInput');
+    if (i) { i.value = ''; setTimeout(function () { i.focus(); }, 60); }
+  }
+
+  function hide() { if (overlay) overlay.style.display = 'none'; }
+
+  window.addEventListener('load', function () { if (localStorage.getItem(KEY)) show(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') show();
+  });
+  if (localStorage.getItem(KEY)) show();
+})();
+
+
+/* Страховка: сохранение PIN через делегирование, даже если обработчик потерялся */
+(function () {
+  var armed = true;
+  document.addEventListener('click', function (e) {
+    var el = e.target;
+    while (el && el !== document && !(el.id === 'btn-pin-save')) el = el.parentNode;
+    if (!el || el === document || !armed) return;
+    var inp = document.getElementById('pin-input');
+    var val = (inp && inp.value || '').replace(/\D/g, '');
+    if (val.length !== 4) return;
+    var h = 0, s = 'kp:' + val;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    try { localStorage.setItem('kp_app_pin_v1', 'h' + Math.abs(h).toString(36) + ':' + val.length); } catch (err) {}
+    var t = document.getElementById('btn-pin-toggle');
+    if (t) t.textContent = 'Включён';
+    var st = document.getElementById('pin-status');
+    if (st) st.textContent = 'PIN-код сохранён. Он будет запрошен при следующем запуске.';
+  }, true);
+  var t = document.getElementById('btn-pin-toggle');
+  if (t) t.textContent = localStorage.getItem('kp_app_pin_v1') ? 'Включён' : 'Выключен';
+})();
+
+
+/* ===================================================================
+   Редактирование записей и меню долгого нажатия (Трекер и Мысли)
+   =================================================================== */
+(function () {
+  'use strict';
+  window.__kpEdit = window.__kpEdit || { trackerId: null, thoughtId: null };
+
+  var sheet = null;
+  var pressTimer = null, startX = 0, startY = 0, target = null, justOpened = false;
+  var backdrop = null;
+
+  function ensureSheet() {
+    if (sheet) return sheet;
+    sheet = document.createElement('div');
+    sheet.id = 'kpCtxSheet';
+    sheet.className = 'kp-ctx';
+    sheet.hidden = true;
+    sheet.innerHTML =
+      '<button type="button" class="kp-ctx-btn" data-act="open">👁️ Открыть</button>' +
+      '<button type="button" class="kp-ctx-btn" data-act="edit">✏️ Изменить</button>' +
+      '<button type="button" class="kp-ctx-btn kp-ctx-btn--danger" data-act="delete">🗑️ Удалить</button>';
+    document.body.appendChild(sheet);
+    sheet.addEventListener('click', function (e) {
+      var btn = e.target.closest('.kp-ctx-btn');
+      if (!btn || !target) return;
+      var act = btn.getAttribute('data-act');
+      var t = target;
+      hideSheet();
+      if (act === 'open') {
+        var hiddenBtn = document.querySelector('.thoughts-table-details-btn[data-rec-id="' + t.id + '"]');
+        if (hiddenBtn) hiddenBtn.click();
+      } else if (act === 'edit') { t.kind === 'tracker' ? editTracker(t.id) : editThought(t.id); }
+      else { askDelete(t); }
+    });
+    return sheet;
+  }
+
+  function showSheet(x, y, t) {
+    ensureSheet();
+    target = t;
+    var openItem = sheet.querySelector('[data-act="open"]');
+    if (openItem) {
+      openItem.hidden = false;
+      openItem.style.display = (t.kind === 'thought') ? '' : 'none';
+    }
+    sheet.hidden = false;
+    showBackdrop();
+    justOpened = true;
+    setTimeout(function () { justOpened = false; }, 500);
+    window.__kpMenuOpened = true;
+    sheet.style.left = '0px';
+    sheet.style.top = '0px';
+    var r = sheet.getBoundingClientRect();
+    var left = Math.min(Math.max(8, x - r.width / 2), window.innerWidth - r.width - 8);
+    var top = Math.min(y + 8, window.innerHeight - r.height - 8);
+    sheet.style.left = left + 'px';
+    sheet.style.top = Math.max(8, top) + 'px';
+    try { if (navigator.vibrate) navigator.vibrate(20); } catch (e) {}
+  }
+
+  function hideSheet() {
+    if (sheet) sheet.hidden = true;
+    if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+    backdrop = null;
+    target = null;
+  }
+
+  function showBackdrop() {
+    if (backdrop) return;
+    backdrop = document.createElement('div');
+    backdrop.className = 'kp-ctx-backdrop';
+    backdrop.style.pointerEvents = 'none';
+    // первые 250 мс не ловим касания: иначе «фантомный» клик закроет меню сразу
+    setTimeout(function () { if (backdrop) backdrop.style.pointerEvents = 'auto'; }, 250);
+    backdrop.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      hideSheet();
+    }, true);
+    document.body.appendChild(backdrop);
+  }
+
+  function askDelete(t) {
+    if (t.kind === 'tracker') {
+      showConfirmDialog({
+        title: 'Удалить отметку?',
+        message: 'Вы уверены, что хотите удалить эту запись из трекера? Это действие нельзя отменить.',
+        confirmText: 'Удалить', confirmButtonClass: 'btn-danger',
+        onConfirm: function () { if (window.__kpDeleteTracker) window.__kpDeleteTracker(t.id); }
+      });
+    } else {
+      showConfirmDialog({
+        title: 'Удалить запись мысли?',
+        message: 'Вы действительно хотите удалить эту запись из дневника мыслей? Восстановить её будет невозможно.',
+        confirmText: 'Удалить', confirmButtonClass: 'btn-danger',
+        onConfirm: function () {
+          if (window.__kpDeleteThought) window.__kpDeleteThought(t.id);
+          if (typeof showTrackerToast === 'function') showTrackerToast('Запись мысли удалена');
+        }
+      });
+    }
+  }
+
+  // ---------- Редактирование ----------
+  function findEntry(id) {
+    var list = (window.__kpTrackerEntries ? window.__kpTrackerEntries() : []) || [];
+    return list.filter(function (e) { return e.id === id; })[0];
+  }
+  function findThought(id) {
+    var list = (window.__kpThoughts ? window.__kpThoughts() : []) || [];
+    return list.filter(function (r) { return r.id === id; })[0];
+  }
+
+  function editTracker(id) {
+    var entry = findEntry(id);
+    if (!entry) return;
+    window.__kpEdit.trackerId = id;
+    if (entry.isSimple) {
+      if (window.__kpOpenTrackerSimple) window.__kpOpenTrackerSimple(entry.entryType === 'worse' ? 'worse' : 'better');
+      setTimeout(function () {
+        var cause = document.getElementById('inp-tracker-simple-cause');
+        if (cause) cause.value = entry.cause || '';
+        var inten = document.getElementById('inp-tracker-simple-intensity');
+        if (inten) {
+          inten.value = String(entry.intensity || 5);
+          inten.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }, 80);
+    } else {
+      if (window.__kpOpenTrackerFull) window.__kpOpenTrackerFull(entry);
+    }
+  }
+
+  function editThought(id) {
+    var rec = findThought(id);
+    if (!rec) return;
+    window.__kpEdit.thoughtId = id;
+    if (rec.isSimple) {
+      var openBtn = document.getElementById('btn-thought-simple');
+      if (openBtn) openBtn.click();
+      setTimeout(function () {
+        var f = function (fid, val) {
+          var el = document.getElementById(fid);
+          if (el) el.value = val || '';
+        };
+        f('inp-simple-situation', rec.situation);
+        f('inp-simple-automatic', rec.automaticThought);
+        f('inp-simple-emotion', rec.emotionText || rec.emotion || '');
+      }, 80);
+    } else {
+      if (window.__kpOpenThoughtFull) window.__kpOpenThoughtFull(rec);
+    }
+  }
+
+  window.__kpEditTracker = editTracker;
+  window.__kpEditThought = editThought;
+
+  // ---------- Долгое нажатие ----------
+  function cardTarget(el) {
+    var card = el.closest ? el.closest('.tracker-entry-card, .thought-card, tr[data-rec-id], tr[data-entry-id]') : null;
+    if (!card) return null;
+    if (card.dataset.entryId) {
+      var e = findEntry(card.dataset.entryId);
+      if (e && !e.isSample) return { kind: 'tracker', id: card.dataset.entryId };
+      return null;
+    }
+    if (card.dataset.recId) {
+      var r = findThought(card.dataset.recId);
+      if (r && !r.isSample) return { kind: 'thought', id: card.dataset.recId };
+      return null;
+    }
+    return null;
+  }
+
+  function cancelPress() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  }
+
+  document.addEventListener('pointerdown', function (e) {
+    var t = cardTarget(e.target);
+    if (!t) return;
+    startX = e.clientX; startY = e.clientY;
+    cancelPress();
+    pressTimer = setTimeout(function () {
+      pressTimer = null;
+      showSheet(startX, startY, t);
+    }, 550);
+  }, true);
+
+  document.addEventListener('pointermove', function (e) {
+    if (!pressTimer) return;
+    if (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10) cancelPress();
+  }, true);
+
+  var lastTapKey = null, lastTapAt = 0;
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#kpCtxSheet')) return;
+    var t = cardTarget(e.target);
+    if (!t) { lastTapKey = null; return; }
+    var key = t.kind + ':' + t.id;
+    var now = Date.now();
+    if (lastTapKey === key && now - lastTapAt < 400) {
+      lastTapKey = null;
+      e.stopPropagation();
+      e.preventDefault();
+      var card = e.target.closest('.tracker-entry-card, .thought-card, tr[data-rec-id], tr[data-entry-id]');
+      var r = card ? card.getBoundingClientRect() : { left: 60, top: 200 };
+      showSheet(r.left + 24, r.top + 24, t);
+      return;
+    }
+    lastTapKey = key;
+    lastTapAt = now;
+  }, true);
+
+  document.addEventListener('pointerup', cancelPress, true);
+  document.addEventListener('pointercancel', cancelPress, true);
+  document.addEventListener('scroll', cancelPress, true);
+
+  document.addEventListener('click', function (e) {
+    var inside = e.target.closest && e.target.closest('#kpCtxSheet');
+    if (inside) return;
+    // гасим только один «фантомный» клик от пальца, программные клики пропускаем
+    if (justOpened) {
+      justOpened = false;
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    if (sheet && !sheet.hidden) {
+      hideSheet();
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  // Кнопки-карандаши
+  document.addEventListener('click', function (e) {
+    var eb = e.target.closest('.tracker-edit-btn');
+    if (eb) { e.stopPropagation(); e.preventDefault(); editTracker(eb.getAttribute('data-entry-id')); return; }
+    var tb = e.target.closest('.btn-thought-edit');
+    if (tb) { e.stopPropagation(); e.preventDefault(); editThought(tb.getAttribute('data-rec-id')); }
+  }, true);
+
+  document.addEventListener('contextmenu', function (e) {
+    if (e.target.closest && e.target.closest('.tracker-entry-card, .thought-card')) e.preventDefault();
+  });
+})();
+
+
+/* Юридический блок уходит вниз при первом открытии «Опций» */
+(function () {
+  'use strict';
+  var KEY = 'kp_legal_moved_v1';
+  function moveLegal() {
+    var hub = document.getElementById('screen-hub');
+    if (!hub) return;
+    var block = hub.querySelector('.hub-legal-notice');
+    if (block && hub.lastElementChild !== block) hub.appendChild(block);
+  }
+  function remember() {
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
+    moveLegal();
+  }
+  try { if (localStorage.getItem(KEY) === '1') moveLegal(); } catch (e) {}
+  window.addEventListener('load', function () { try { if (localStorage.getItem(KEY) === '1') moveLegal(); } catch (e) {} });
+
+  var modal = document.getElementById('modal-app-settings');
+  if (modal && window.MutationObserver) {
+    new MutationObserver(function () {
+      if (modal.classList.contains('active')) remember();
+    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    if (e.target.closest('#btn-bottom-nav-settings') || e.target.closest('#btn-hub-open-settings')) remember();
+  }, true);
+})();
+
+
+
+
+/* Не даём выделять текст/эмодзи, но не мешаем нажимать кнопки */
+document.addEventListener('selectstart', function (e) {
+  var el = e.target;
+  if (el && el.closest && el.closest('.thoughts-table tbody tr, .tracker-entry-card, .thought-card')) {
+    e.preventDefault();
+  }
+}, true);
+
+
+/* Слой поверх записи: не даёт выделять текст, короткий тап пробрасывает на элемент под ним */
+(function () {
+  'use strict';
+  var shield = null;
+  function drop() {
+    if (shield && shield.parentNode) shield.parentNode.removeChild(shield);
+    shield = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var card = e.target.closest && e.target.closest('.tracker-entry-card, .thought-card, tr[data-rec-id], tr[data-entry-id]');
+    if (!card) return;
+    drop();
+    var r = card.getBoundingClientRect();
+    shield = document.createElement('div');
+    shield.className = 'kp-press-shield';
+    shield.style.cssText = 'position:fixed;z-index:2147482000;background:transparent;'
+      + 'left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;';
+    document.body.appendChild(shield);
+  }, true);
+
+  document.addEventListener('pointerup', function () {
+    drop();
+    window.__kpMenuOpened = false;
+  }, true);
+
+  document.addEventListener('pointercancel', drop, true);
+})();
+
+
+/* «Режим правки» не показывается, пока открыто любое модальное окно */
+(function () {
+  'use strict';
+  function sync() {
+    var btn = document.getElementById('btn-tracker-edit-mode');
+    if (!btn) return;
+    var anyOpen = document.querySelector('.modal-overlay.active');
+    btn.style.display = anyOpen ? 'none' : '';
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(sync).observe(document.body, {
+      subtree: true, attributes: true, attributeFilter: ['class']
+    });
+  }
+  window.addEventListener('load', sync);
+})();

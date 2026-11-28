@@ -323,9 +323,9 @@ input:focus, textarea:focus, select:focus,
 input::placeholder, textarea::placeholder { color: #98A096 !important; }
 
 /* ---------- Motion ---------- */
-.screen.active { animation: ptScreenIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.screen.active { animation: ptScreenIn 0.16s cubic-bezier(0.22, 0.61, 0.36, 1); }
 @keyframes ptScreenIn {
-  from { transform: translateY(8px); }
+  from { transform: translateY(6px); }
   to { transform: translateY(0); }
 }
 
@@ -1273,3 +1273,5 @@ body.page-fullscreen-open .app-bottom-nav { display: flex !important; }
   .results-chart-tools { justify-content: stretch; }
   .results-chart-tools .btn-secondary { width: 100%; }
 }
+
+

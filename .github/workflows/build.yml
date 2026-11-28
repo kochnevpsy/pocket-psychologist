@@ -105,13 +105,24 @@ jobs:
           echo "OK: внешних шрифтов и сетевых подключений в веб-части нет"
 
   # Каждая успешная сборка из ветки попадает в релиз «Последняя сборка».
+  secrets-guard:
+    name: No signing keys in repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check that no keys or passwords were committed
+        run: bash scripts/check-secrets.sh --all
+
   # Тег ci-latest служебный: F-Droid его игнорирует (UpdateCheckMode: Tags .*[0-9]$).
   release-latest:
     name: Publish latest build to Releases
     if: |
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/'))
-    needs: [android, web-check]
+    needs: [android, web-check, secrets-guard]
     runs-on: ubuntu-latest
     steps:
       - name: Download APK artifacts
@@ -141,7 +152,7 @@ jobs:
   release-tag:
     name: Attach APK to version release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, web-check]
+    needs: [android, web-check, secrets-guard]
     runs-on: ubuntu-latest
     steps:
       - name: Download APK artifacts

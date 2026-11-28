@@ -754,9 +754,13 @@ html[data-theme="dark"] .sos-option-badge.badge-purple {
   color: #E8D4BF !important;
 }
 
-/* No brightness dip when switching dark screens/modules */
-html[data-theme="dark"] .screen.active { animation: none !important; }
+/* Мягкое появление экрана: 180 мс, плавно и без просадки яркости */
+html[data-theme="dark"] .screen.active { animation: ptScreenIn 0.16s cubic-bezier(0.22, 0.61, 0.36, 1); }
 html[data-theme="dark"] .module-card { animation: none !important; }
+@keyframes ptScreenIn {
+  from { transform: translateY(6px); }
+  to { transform: translateY(0); }
+}
 
 /* Coping card quotation mark */
 html[data-theme="dark"] .coping-card-quote-mark {
@@ -860,3 +864,45 @@ html[data-theme="dark"] .practice-safety-card .modal-icon-wrap {
 }
 
 html[data-theme="dark"] .practice-safety-body p { color: #E8E3D8 !important; }
+
+
+
+/* Тёмная тема: читаемый текст в модулях «Дыхание» и «Белый шум» */
+html[data-theme="dark"] :is(#screen-breathing, #screen-whitenoise) :is(h1,h2,h3,h4,h5,p,span,label,li,small,strong,div,button) {
+  color: #EDE9DF !important;
+}
+html[data-theme="dark"] :is(#screen-breathing, #screen-whitenoise) :is(.breathing-phase-name, .breathing-countdown, .breathing-metric-value, .breathing-metric-label, .sound-chip, .timer-chip, .target-cycle-btn) {
+  color: #F3EFE6 !important;
+}
+html[data-theme="dark"] :is(#screen-breathing, #screen-whitenoise) :is(.sound-chip.active, .timer-chip.active, .target-cycle-btn.active) {
+  color: #FFFFFF !important;
+}
+
+/* Тёмная тема: приглушённые поверхности вместо белых */
+html[data-theme="dark"] .breathing-circle-inner {
+  background: radial-gradient(circle at 35% 35%, rgba(58, 82, 66, 0.95), rgba(30, 43, 35, 0.98)) !important;
+  border-color: rgba(111, 146, 123, 0.45) !important;
+  box-shadow: 0 0 26px rgba(111, 146, 123, 0.16), inset 0 0 22px rgba(0, 0, 0, 0.35) !important;
+  color: #F1EDE3 !important;
+}
+html[data-theme="dark"] .technique-chip {
+  background: rgba(37, 53, 44, 0.55) !important;
+  border-color: rgba(111, 146, 123, 0.25) !important;
+}
+html[data-theme="dark"] .technique-chip.active {
+  background: rgba(111, 146, 123, 0.18) !important;
+  border-color: rgba(111, 146, 123, 0.55) !important;
+}
+html[data-theme="dark"] .sound-play-icon,
+html[data-theme="dark"] .whitenoise-play-icon {
+  background: rgba(37, 53, 44, 0.6) !important;
+  border-color: rgba(111, 146, 123, 0.3) !important;
+  color: #CFE0CF !important;
+}
+html[data-theme="dark"] .sound-tag {
+  background: rgba(37, 53, 44, 0.6) !important;
+  color: #D8E4D6 !important;
+  border-color: rgba(111, 146, 123, 0.3) !important;
+}
+html[data-theme="dark"] .pretest-note-title { color: #EDE9DF !important; }
+html[data-theme="dark"] .pretest-note-desc { color: rgba(237, 233, 223, 0.62) !important; }

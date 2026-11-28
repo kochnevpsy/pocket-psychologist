@@ -11,10 +11,18 @@ out/
 *.p12
 *.jks
 *.keystore
+*.pfx
 *.pem
 *.key
+*.b64
+*.age
+*.enc
+release-signing/
+secrets/
 .env
 .env.*
+keystore.properties
+**/keystore.properties
 
 # Android / Gradle
 .gradle/

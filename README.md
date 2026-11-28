@@ -10,6 +10,22 @@
 - Ассеты и их лицензии: [ASSETS.md](ASSETS.md)
 - Метадата для каталога F-Droid: [fastlane/](fastlane/metadata/android/)
 - Готовая заготовка метадаты fdroiddata: [f-droid/com.pocket_psychologist.yml](f-droid/com.pocket_psychologist.yml)
+- Политика безопасности и работа с ключами: [SECURITY.md](SECURITY.md)
+
+## Ключи подписи
+
+Исходный код открыт полностью, а ключи подписи и пароли в репозиторий не попадают:
+они перечислены в `.gitignore`, а коммит и сборка проверяются скриптом
+`scripts/check-secrets.sh`. Включите хук у себя в клоне один раз:
+
+```bash
+git config core.hooksPath .githooks
+chmod +x .githooks/pre-commit scripts/check-secrets.sh
+```
+
+Локальная подпись — через `android/keystore.properties`, созданный из
+`android/keystore.properties.example`. Ключ храните вне репозитория.
+Подробности — в [SECURITY.md](SECURITY.md).
 
 ## Быстрый запуск в браузере
 
@@ -88,7 +104,7 @@ Workflow [.github/workflows/build.yml](.github/workflows/build.yml) запуск
 
 1. Репозиторий публичный, лицензия FOSS — есть.
 2. Метадата описаний лежит в `fastlane/metadata/android/` (`ru-RU`, `en-US`).
-3. Версия в `android/app/build.gradle.kts` (`versionCode 7`, `versionName 1.4`)
+3. Версия в `android/app/build.gradle.kts` (`versionCode 34`, `versionName 1.31`)
    помечена тегом `v1.4`.
 4. Метадата для сборки — [f-droid/com.pocket_psychologist.yml](f-droid/com.pocket_psychologist.yml).
    Её нужно добавить в форк [fdroiddata](https://gitlab.com/fdroid/fdroiddata)

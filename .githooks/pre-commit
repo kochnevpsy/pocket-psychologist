@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Хук Git: не даёт закоммитить ключи подписи и пароли.
+# Установка (один раз в клоне):
+#   git config core.hooksPath .githooks
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || echo '.')"
+cd "$repo_root"
+
+if [ -x scripts/check-secrets.sh ]; then
+  scripts/check-secrets.sh --staged
+else
+  bash scripts/check-secrets.sh --staged
+fi

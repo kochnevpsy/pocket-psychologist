@@ -6,10 +6,10 @@
   function readTheme() {
     try {
       var saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === 'light') return 'light';
-      return 'dark';
+      if (saved === 'dark') return 'dark';
+      return 'light';
     } catch (e) {
-      return 'dark';
+      return 'light';
     }
   }
 
