@@ -21,8 +21,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Play Console: versionCode должен быть больше последнего загруженного.
-        versionCode = 34
-        versionName = "1.31"
+        versionCode = 35
+        versionName = "1.32"
     }
 
     signingConfigs {
