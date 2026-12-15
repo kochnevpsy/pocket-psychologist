@@ -623,13 +623,13 @@ html[data-theme="dark"] .btn-thoughts-toggle-table .mini-count-badge {
 
 html[data-theme="dark"] .btn-sos-item { color: #F1EDE3 !important; }
 
-html[data-theme="dark"] .btn-author-b17 {
+html[data-theme="dark"] .btn-author-sport {
   color: #E8E4DA !important;
   background: rgba(241, 237, 227, 0.05) !important;
   border-color: rgba(241, 237, 227, 0.16) !important;
 }
 
-html[data-theme="dark"] .btn-author-b17:hover {
+html[data-theme="dark"] .btn-author-sport:hover {
   color: #F3F0E8 !important;
   background: rgba(241, 237, 227, 0.09) !important;
   border-color: rgba(155, 192, 168, 0.30) !important;

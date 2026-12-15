@@ -7522,7 +7522,7 @@ input[type="range"]:active::-moz-range-thumb,
   line-height: 1.4;
 }
 
-/* Блок 4. Альтернативный выбор (Реферальный блок b17) */
+/* Блок 4. Полезный материал */
 .author-referral-card {
   background: rgba(37, 53, 44, 0.025);
   border: 1px solid rgba(37, 53, 44, 0.09);
@@ -7535,7 +7535,7 @@ input[type="range"]:active::-moz-range-thumb,
   margin: 0 0 14px 0;
 }
 
-.btn-author-b17 {
+.btn-author-sport {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7554,13 +7554,13 @@ input[type="range"]:active::-moz-range-thumb,
   box-sizing: border-box;
 }
 
-.btn-author-b17:hover {
+.btn-author-sport:hover {
   background: rgba(37, 53, 44, 0.09);
   border-color: rgba(37, 53, 44, 0.3);
   color: #25352C;
 }
 
-.btn-author-b17:active {
+.btn-author-sport:active {
   transform: scale(0.99);
 }
 
